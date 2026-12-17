@@ -232,33 +232,37 @@ abstract class ErrorPathTests : TestBase() {
                     certificatePEM = loadResourceAsString("es256_certs"),
                     privateKeyPEM = loadResourceAsString("es256_private"),
                 )
-            val source = copyResourceToFile("adobe_20220124_ci", "gp872_source.jpg")
+            val source = copyResourceToFile("adobe_20220124_ci", "error_path_source.jpg")
             try {
                 problems.expectThrows<C2PAError.Api>("read(missing file)", {
                     it.message.startsWith("File not found")
                 }) {
-                    C2PA.read(File(dir, "gp872_missing.jpg"))
+                    C2PA.read(File(dir, "error_path_missing.jpg"))
                 }
                 problems.expectThrows<C2PAError.Api>(
                     "signFile(missing source)",
                     { it.message.startsWith("Source file not found") },
                 ) {
                     C2PA.signFile(
-                        File(dir, "gp872_missing.jpg").absolutePath,
-                        File(dir, "gp872_out.jpg").absolutePath,
+                        File(dir, "error_path_missing.jpg").absolutePath,
+                        File(dir, "error_path_out.jpg").absolutePath,
                         TEST_MANIFEST_JSON,
                         signerInfo,
                     )
                 }
-                problems.expectThrows<C2PAError.Api>("signFile(destination in missing directory)") {
+                problems.expectThrows<C2PAError.Api>(
+                    "signFile(destination in missing directory)",
+                    // FileStream's IOException (ENOENT) is wrapped as-is by signFile.
+                    { it.message == "No such file or directory" },
+                ) {
                     C2PA.signFile(
                         source.absolutePath,
-                        File(dir, "gp872_no_such_dir/out.jpg").absolutePath,
+                        File(dir, "error_path_no_such_dir/out.jpg").absolutePath,
                         TEST_MANIFEST_JSON,
                         signerInfo,
                     )
                 }
-                problems.expectThrows<C2PAError.Api>("ed25519Sign(invalid key)") {
+                problems.expectNative("ed25519Sign(invalid key)", "Failed to sign with Ed25519") {
                     C2PA.ed25519Sign(byteArrayOf(1), "not a key")
                 }
             } finally {
@@ -304,7 +308,7 @@ abstract class ErrorPathTests : TestBase() {
                 problems.expectThrows<UnsupportedOperationException>("CallbackStream.flush(no flusher)") { s.flush() }
             }
 
-            val file = File(getContext().cacheDir, "gp872_stream.bin")
+            val file = File(getContext().cacheDir, "error_path_stream.bin")
             try {
                 FileStream(file).use { s ->
                     problems.expectThrows<IllegalArgumentException>("FileStream.seek(invalid mode)") {
@@ -322,7 +326,7 @@ abstract class ErrorPathTests : TestBase() {
                 file.delete()
             }
 
-            result("Stream Error Paths", problems, 15)
+            result("Stream Error Paths", problems, 14)
         }
     }
 
@@ -478,7 +482,7 @@ abstract class ErrorPathTests : TestBase() {
 
     // Keystore and certificate manager
 
-    private fun missingAlias(test: String) = "gp872-$test-${System.nanoTime()}"
+    private fun missingAlias(test: String) = "error-path-$test-${System.nanoTime()}"
 
     private fun deleteAlias(alias: String) {
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
@@ -524,7 +528,11 @@ abstract class ErrorPathTests : TestBase() {
                     Builder.fromJson(TEST_MANIFEST_JSON).use { builder ->
                         ByteArrayStream(jpeg()).use { source ->
                             ByteArrayStream().use { dest ->
-                                problems.expectThrows<C2PAError>("sign with missing keystore key") {
+                                // The keystore callback's error is rethrown in place of the native error.
+                                problems.expectThrows<C2PAError.Api>(
+                                    "sign with missing keystore key",
+                                    { it.message == "Key '$alias' not found in KeyStore" },
+                                ) {
                                     builder.sign("image/jpeg", source, dest, signer)
                                 }
                             }
