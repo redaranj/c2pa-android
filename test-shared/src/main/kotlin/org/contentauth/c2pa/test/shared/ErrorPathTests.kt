@@ -12,6 +12,7 @@ each license.
 
 package org.contentauth.c2pa.test.shared
 
+import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -502,13 +503,17 @@ abstract class ErrorPathTests : TestBase() {
                 if (CertificateManager.isKeyHardwareBacked(alias)) {
                     problems.add("isKeyHardwareBacked(missing alias) returned true")
                 }
-                if (CertificateManager.isKeyStrongBoxBacked(alias)) {
-                    problems.add("isKeyStrongBoxBacked(missing alias) returned true")
+                var checked = 2
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    checked++
+                    if (CertificateManager.isKeyStrongBoxBacked(alias)) {
+                        problems.add("isKeyStrongBoxBacked(missing alias) returned true")
+                    }
                 }
+                result("Certificate Manager Missing Key", problems, checked)
             } finally {
                 deleteAlias(alias)
             }
-            result("Certificate Manager Missing Key", problems, 3)
         }
     }
 
